@@ -734,10 +734,10 @@ if st.session_state.turno_anterior_info:
 st.markdown("---")
 
 # Botones de acción
-col_a1, col_a2, col_a3, col_a4, col_a5 = st.columns(5)
+col_a1, col_a2, col_a3, col_a4 = st.columns(4)
 
 with col_a1:
-    if st.button("🔄 Limpiar", use_container_width=True):
+    if st.button("🔄 Limpiar Todo", use_container_width=True):
         st.session_state.tabla_datos = crear_tabla_vacia()
         st.session_state.tiempos_uebd = {}
         st.session_state.datos_qaqc = {}
@@ -748,46 +748,16 @@ with col_a1:
         st.rerun()
 
 with col_a2:
-    if st.session_state.datos_qaqc or st.session_state.datos_disponibilidad_pf03:
-        if st.button("📏 QAQC → Real", use_container_width=True):
-            contador = 0
-            for fase in st.session_state.tabla_datos:
-                for i, row in enumerate(st.session_state.tabla_datos[fase]):
-                    if row['equipo']:
-                        key = f"{row['equipo']}_{fecha_sel}_{turno_sel}"
-                        metros = 0
-                        
-                        # Para PF03, usar datos de disponibilidad
-                        if row['equipo'] == 'PF03':
-                            if key in st.session_state.datos_disponibilidad_pf03:
-                                metros = st.session_state.datos_disponibilidad_pf03[key]['metros']
-                        else:
-                            # Para otros equipos, usar QAQC
-                            if key in st.session_state.datos_qaqc:
-                                metros = st.session_state.datos_qaqc[key]['metros']
-                        
-                        if metros > 0:
-                            if turno_sel == 'A':
-                                st.session_state.tabla_datos[fase][i]['turno_a'] = metros
-                            else:
-                                st.session_state.tabla_datos[fase][i]['turno_b'] = metros
-                            contador += 1
-            st.session_state.counter += 1
-            st.success(f"✅ {contador} equipos")
-            time.sleep(0.3)
-            st.rerun()
-
-with col_a3:
     if st.button("🔢 CALCULAR", use_container_width=True, type="primary"):
         st.session_state.datos_calculados = True
         st.rerun()
 
-with col_a4:
+with col_a3:
     nombre_simple = f"{fecha_sel.strftime('%Y%m%d')}_Turno{turno_sel}_Metros.xlsx"
     excel_simple = generar_excel_simple(fecha_sel)
     st.download_button("📥 Excel Simple", excel_simple, nombre_simple, use_container_width=True)
 
-with col_a5:
+with col_a4:
     nombre_completo = f"{fecha_sel.strftime('%Y%m%d')}_Turno{turno_sel}_COMPLETO.xlsx"
     excel_completo = generar_archivo_turno_completo(fecha_sel, turno_sel)
     st.download_button("📥 TURNO COMPLETO", excel_completo, nombre_completo, use_container_width=True, type="primary")
@@ -1047,18 +1017,16 @@ with tab_tiempos:
                 datos_por_fase[fase].append({
                     'Equipo': equipo,
                     'Turno': turno,
-                    'Efectivo_h': round(t['efectivo'], 2),
-                    'Perforando_h': round(t.get('perforando', 0), 2),
-                    'Dem_Prog_h': round(t['demora_prog'], 2),
-                    'Dem_NoProg_h': round(t['demora_no_prog'], 2),
-                    'Mant_Prog_h': round(t['mant_prog'], 2),
-                    'Mant_NoProg_h': round(t['mant_no_prog'], 2),
-                    'Reserva_h': round(t['reserva'], 2),
-                    'Disp_%': round(ind['disponibilidad'], 1),
-                    'UEBD_%': round(ind['uebd'], 1),
                     'Metros': round(metros, 0),
-                    'Pozos': pozos,
-                    'Rend_m/h': round(ind['rend_asarco'], 1)
+                    'Efectivo': round(t['efectivo'], 2),
+                    'Reserva': round(t['reserva'], 2),
+                    'Dem.Prog': round(t['demora_prog'], 2),
+                    'Dem.NoProg': round(t['demora_no_prog'], 2),
+                    'Mant.Prog': round(t['mant_prog'], 2),
+                    'Mant.NoProg': round(t['mant_no_prog'], 2),
+                    'Disp%': round(ind['disponibilidad'], 1),
+                    'UEBD%': round(ind['uebd'], 1),
+                    'Rend': round(ind['rend_asarco'], 1)
                 })
         
         # Datos de PF03 desde Disponibilidad
@@ -1071,18 +1039,16 @@ with tab_tiempos:
                 datos_por_fase['F09'].append({
                     'Equipo': 'PF03',
                     'Turno': turno,
-                    'Efectivo_h': round(d['efectivo'], 2),
-                    'Perforando_h': 0,
-                    'Dem_Prog_h': round(d['demora_prog'], 2),
-                    'Dem_NoProg_h': round(d['demora_nprog'], 2),
-                    'Mant_Prog_h': round(d['mant_prog'], 2),
-                    'Mant_NoProg_h': round(d['mant_nprog'], 2),
-                    'Reserva_h': round(d['reserva'], 2),
-                    'Disp_%': round(d['id_disp_fisica'], 1),
-                    'UEBD_%': round(d['id_uebd'], 1),
                     'Metros': round(d['metros'], 0),
-                    'Pozos': 0,
-                    'Rend_m/h': round(rend, 1)
+                    'Efectivo': round(d['efectivo'], 2),
+                    'Reserva': round(d['reserva'], 2),
+                    'Dem.Prog': round(d['demora_prog'], 2),
+                    'Dem.NoProg': round(d['demora_nprog'], 2),
+                    'Mant.Prog': round(d['mant_prog'], 2),
+                    'Mant.NoProg': round(d['mant_nprog'], 2),
+                    'Disp%': round(d['id_disp_fisica'], 1),
+                    'UEBD%': round(d['id_uebd'], 1),
+                    'Rend': round(rend, 1)
                 })
         
         # Mostrar por fase
@@ -1102,7 +1068,7 @@ with tab_tiempos:
                 with col1:
                     # Gráfico de Efectivo por Turno
                     fig_ef = go.Figure()
-                    df_pivot = df_fase.pivot_table(index='Equipo', columns='Turno', values='Efectivo_h', aggfunc='sum').fillna(0)
+                    df_pivot = df_fase.pivot_table(index='Equipo', columns='Turno', values='Efectivo', aggfunc='sum').fillna(0)
                     if 'A' in df_pivot.columns:
                         fig_ef.add_trace(go.Bar(name='Turno A', x=df_pivot.index, y=df_pivot['A'], marker_color='#00B5B8'))
                     if 'B' in df_pivot.columns:
@@ -1113,7 +1079,7 @@ with tab_tiempos:
                 with col2:
                     # Gráfico de UEBD% por Turno
                     fig_uebd = go.Figure()
-                    df_pivot_u = df_fase.pivot_table(index='Equipo', columns='Turno', values='UEBD_%', aggfunc='mean').fillna(0)
+                    df_pivot_u = df_fase.pivot_table(index='Equipo', columns='Turno', values='UEBD%', aggfunc='mean').fillna(0)
                     if 'A' in df_pivot_u.columns:
                         fig_uebd.add_trace(go.Bar(name='Turno A', x=df_pivot_u.index, y=df_pivot_u['A'], marker_color='#00B5B8'))
                     if 'B' in df_pivot_u.columns:
@@ -1152,7 +1118,7 @@ with tab_tiempos:
             with col2:
                 # Gráfico de rendimiento
                 fig_r = go.Figure()
-                df_pivot_r = df_todos.pivot_table(index='Equipo', columns='Turno', values='Rend_m/h', aggfunc='mean').fillna(0)
+                df_pivot_r = df_todos.pivot_table(index='Equipo', columns='Turno', values='Rend', aggfunc='mean').fillna(0)
                 if 'A' in df_pivot_r.columns:
                     fig_r.add_trace(go.Bar(name='Turno A', x=df_pivot_r.index, y=df_pivot_r['A'], marker_color='#00B5B8'))
                 if 'B' in df_pivot_r.columns:
@@ -1162,9 +1128,9 @@ with tab_tiempos:
             
             # Totales
             total_metros = df_todos['Metros'].sum()
-            total_efectivo = df_todos['Efectivo_h'].sum()
-            prom_disp = df_todos['Disp_%'].mean()
-            prom_uebd = df_todos['UEBD_%'].mean()
+            total_efectivo = df_todos['Efectivo'].sum()
+            prom_disp = df_todos['Disp%'].mean()
+            prom_uebd = df_todos['UEBD%'].mean()
             rend_global = (total_metros / total_efectivo) if total_efectivo > 0 else 0
             
             st.markdown(f"""
