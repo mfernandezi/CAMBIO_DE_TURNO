@@ -610,33 +610,6 @@ def generar_archivo_turno_completo(fecha, turno):
     return output.getvalue()
 
 
-def generar_excel_simple(fecha):
-    """Genera Excel simple para compatibilidad"""
-    output = BytesIO()
-    tabla = st.session_state.tabla_datos
-    
-    with pd.ExcelWriter(output, engine='openpyxl') as writer:
-        # HOJA METROS
-        filas = []
-        for fase in ['F12', 'F10', 'F09', 'F11']:
-            for row in tabla[fase]:
-                if row['equipo']:
-                    total_real = row['turno_a'] + row['turno_b']
-                    cump = (total_real / row['plan'] * 100) if row['plan'] > 0 else 0
-                    filas.append({
-                        'Fase': fase, 'Equipo': row['equipo'], 
-                        'Real_TA': row['turno_a'], 'Real_TB': row['turno_b'],
-                        'Plan': row['plan'], 'Real_Total': total_real,
-                        'Cumplimiento_%': round(cump, 1)
-                    })
-        pd.DataFrame(filas).to_excel(writer, sheet_name='Metros', index=False)
-        
-        # HOJA COMENTARIOS
-        pd.DataFrame([{'turno_a': st.session_state.comentario_ta, 'turno_b': st.session_state.comentario_tb}]).to_excel(writer, sheet_name='Comentarios', index=False)
-    
-    return output.getvalue()
-
-
 # ==============================================================
 # INTERFAZ
 # ==============================================================
@@ -734,7 +707,7 @@ if st.session_state.turno_anterior_info:
 st.markdown("---")
 
 # Botones de acción
-col_a1, col_a2, col_a3, col_a4 = st.columns(4)
+col_a1, col_a2, col_a3 = st.columns(3)
 
 with col_a1:
     if st.button("🔄 Limpiar Todo", use_container_width=True):
@@ -753,14 +726,9 @@ with col_a2:
         st.rerun()
 
 with col_a3:
-    nombre_simple = f"{fecha_sel.strftime('%Y%m%d')}_Turno{turno_sel}_Metros.xlsx"
-    excel_simple = generar_excel_simple(fecha_sel)
-    st.download_button("📥 Excel Simple", excel_simple, nombre_simple, use_container_width=True)
-
-with col_a4:
     nombre_completo = f"{fecha_sel.strftime('%Y%m%d')}_Turno{turno_sel}_COMPLETO.xlsx"
     excel_completo = generar_archivo_turno_completo(fecha_sel, turno_sel)
-    st.download_button("📥 TURNO COMPLETO", excel_completo, nombre_completo, use_container_width=True, type="primary")
+    st.download_button("📥 DESCARGAR DATOS", excel_completo, nombre_completo, use_container_width=True, type="primary")
 
 st.markdown("---")
 
