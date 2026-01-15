@@ -26,6 +26,9 @@ st.markdown("""
     .success-box {background: #D1FAE5; border: 1px solid #10B981; padding: 10px 15px; border-radius: 8px; color: #065F46; margin: 5px 0;}
     .info-box {background: #DBEAFE; border: 1px solid #3B82F6; padding: 10px 15px; border-radius: 8px; color: #1E40AF;}
     .turno-anterior-box {background: #FEF3C7; border: 2px solid #F59E0B; padding: 15px; border-radius: 10px; margin: 10px 0;}
+    .comparacion-box {background: #F0FDF4; border: 2px solid #22C55E; padding: 15px; border-radius: 10px; margin: 10px 0;}
+    .brecha-positiva {color: #16A34A; font-weight: bold;}
+    .brecha-negativa {color: #DC2626; font-weight: bold;}
     #MainMenu, footer {visibility: hidden;}
 </style>
 """, unsafe_allow_html=True)
@@ -42,6 +45,13 @@ ESTRUCTURA = {
     'F09': ['PF03', 'PF21', 'PF22', 'PF23', 'PF24', 'PF25', 'PF26', 'ROC'],
     'F11': ['PFARR', 'ROC', 'PF07', '']
 }
+
+# Mapeo de equipos a fases
+EQUIPO_FASE = {}
+for fase, equipos in ESTRUCTURA.items():
+    for eq in equipos:
+        if eq:
+            EQUIPO_FASE[eq] = fase
 
 # ==============================================================
 # SESSION STATE - Datos de la tabla
@@ -439,6 +449,15 @@ def calcular_indicadores_asarco(t, metros=0):
             'uebd': uebd, 'rend_efectivo': rend_efectivo, 'rend_asarco': rend_asarco}
 
 
+def obtener_metros_archivo(equipo, fecha, turno):
+    """Obtiene los metros del archivo (QAQC o Disponibilidad según equipo)"""
+    key = f"{equipo}_{fecha}_{turno}"
+    if equipo == 'PF03':
+        return st.session_state.datos_disponibilidad_pf03.get(key, {}).get('metros', 0)
+    else:
+        return st.session_state.datos_qaqc.get(key, {}).get('metros', 0)
+
+
 def generar_archivo_turno_completo(fecha, turno):
     """Genera archivo Excel completo con todos los datos del turno para el siguiente turno"""
     output = BytesIO()
@@ -462,8 +481,9 @@ def generar_archivo_turno_completo(fecha, turno):
                     total_real = row['turno_a'] + row['turno_b']
                     cump = (total_real / row['plan'] * 100) if row['plan'] > 0 else 0
                     filas.append({
-                        'Fase': fase, 'Equipo': row['equipo'], 'Plan': row['plan'],
-                        'Real_TA': row['turno_a'], 'Real_TB': row['turno_b'], 'Real_Total': total_real,
+                        'Fase': fase, 'Equipo': row['equipo'], 
+                        'Real_TA': row['turno_a'], 'Real_TB': row['turno_b'], 
+                        'Plan': row['plan'], 'Real_Total': total_real,
                         'Cumplimiento_%': round(cump, 1)
                     })
         pd.DataFrame(filas).to_excel(writer, sheet_name='Metros', index=False)
@@ -479,6 +499,7 @@ def generar_archivo_turno_completo(fecha, turno):
                     ind = calcular_indicadores_asarco(t, metros)
                     filas_t.append({
                         'Equipo': partes[0], 'Fecha': partes[1], 'Turno': partes[2],
+                        'Fase': EQUIPO_FASE.get(partes[0], ''),
                         'Efectivo_h': round(t['efectivo'], 2), 'Perforando_h': round(t['perforando'], 2),
                         'Demora_Prog_h': round(t['demora_prog'], 2), 'Demora_NoProg_h': round(t['demora_no_prog'], 2),
                         'Mant_Prog_h': round(t['mant_prog'], 2), 'Mant_NoProg_h': round(t['mant_no_prog'], 2),
@@ -574,6 +595,7 @@ def generar_archivo_turno_completo(fecha, turno):
                     rend = (metros / efectivo) if efectivo > 0 else 0
                     resumen.append({
                         'Equipo': eq, 'Turno': t_sel,
+                        'Fase': EQUIPO_FASE.get(eq, ''),
                         'Metros': round(metros, 1), 'Pozos': pozos,
                         'Efectivo_h': round(efectivo, 2),
                         'Disp_%': round(disp, 1), 'UEBD_%': round(uebd, 1),
@@ -602,8 +624,9 @@ def generar_excel_simple(fecha):
                     total_real = row['turno_a'] + row['turno_b']
                     cump = (total_real / row['plan'] * 100) if row['plan'] > 0 else 0
                     filas.append({
-                        'Fase': fase, 'Equipo': row['equipo'], 'Plan': row['plan'],
-                        'Real_TA': row['turno_a'], 'Real_TB': row['turno_b'], 'Real_Total': total_real,
+                        'Fase': fase, 'Equipo': row['equipo'], 
+                        'Real_TA': row['turno_a'], 'Real_TB': row['turno_b'],
+                        'Plan': row['plan'], 'Real_Total': total_real,
                         'Cumplimiento_%': round(cump, 1)
                     })
         pd.DataFrame(filas).to_excel(writer, sheet_name='Metros', index=False)
@@ -775,11 +798,11 @@ st.markdown("---")
 # TABS
 # ==============================================================
 
-tab_metros, tab_pf03, tab_tiempos, tab_resumen, tab_codigos, tab_formulas = st.tabs([
-    "📝 Metros", "📊 PF03 (Disponibilidad)", "⏱️ Tiempos ASARCO", "📈 Resumen Turno", "🔍 Códigos", "📐 Fórmulas"
+tab_metros, tab_comparacion, tab_tiempos, tab_pf03, tab_codigos, tab_formulas = st.tabs([
+    "📝 Metros", "📊 Comparación Real vs Archivo", "⏱️ Tiempos ASARCO", "📊 PF03", "🔍 Códigos", "📐 Fórmulas"
 ])
 
-# TAB METROS
+# TAB METROS - Columnas: Equipo, Turno A, Turno B, Plan
 with tab_metros:
     gran_total_a = gran_total_b = gran_total_plan = 0
     c = st.session_state.counter
@@ -787,8 +810,9 @@ with tab_metros:
     for fase in ['F12', 'F10', 'F09', 'F11']:
         st.markdown(f'<div class="fase-header">📍 {fase}</div>', unsafe_allow_html=True)
         
+        # Headers: Equipo, Turno A, Turno B, Plan, Total, Cump%
         cols_h = st.columns([1.5, 1.2, 1.2, 1.2, 1, 1])
-        for j, h in enumerate(["Equipo", "Plan", "Real TA", "Real TB", "Total", "Cump%"]):
+        for j, h in enumerate(["Equipo", "Turno A", "Turno B", "Plan", "Total", "Cump%"]):
             cols_h[j].markdown(f"**{h}**")
         
         total_f_a = total_f_b = total_f_plan = 0
@@ -803,16 +827,16 @@ with tab_metros:
                 st.session_state.tabla_datos[fase][i]['equipo'] = new_eq
             
             with cols[1]:
-                new_plan = st.number_input("pl", value=float(row['plan']), step=10.0, key=f"plan_{fase}_{i}_{c}", label_visibility="collapsed")
-                st.session_state.tabla_datos[fase][i]['plan'] = new_plan
-            
-            with cols[2]:
                 new_ta = st.number_input("ta", value=float(row['turno_a']), step=10.0, key=f"ta_{fase}_{i}_{c}", label_visibility="collapsed")
                 st.session_state.tabla_datos[fase][i]['turno_a'] = new_ta
             
-            with cols[3]:
+            with cols[2]:
                 new_tb = st.number_input("tb", value=float(row['turno_b']), step=10.0, key=f"tb_{fase}_{i}_{c}", label_visibility="collapsed")
                 st.session_state.tabla_datos[fase][i]['turno_b'] = new_tb
+            
+            with cols[3]:
+                new_plan = st.number_input("pl", value=float(row['plan']), step=10.0, key=f"plan_{fase}_{i}_{c}", label_visibility="collapsed")
+                st.session_state.tabla_datos[fase][i]['plan'] = new_plan
             
             total = new_ta + new_tb
             cump = (total / new_plan * 100) if new_plan > 0 else 0
@@ -859,6 +883,308 @@ with tab_metros:
     </div>
     """, unsafe_allow_html=True)
 
+# TAB COMPARACIÓN REAL VS ARCHIVO
+with tab_comparacion:
+    st.subheader("📊 Comparación: Metros Reales vs Datos de Archivos")
+    st.info("📌 Compara los metros ingresados manualmente con los datos de QAQC (otros equipos) y Disponibilidad (PF03)")
+    
+    # Crear tabla de comparación
+    comparacion_data = []
+    
+    for fase in ['F09', 'F11', 'F10', 'F12']:
+        for row in st.session_state.tabla_datos[fase]:
+            if row['equipo']:
+                equipo = row['equipo']
+                real_a = row['turno_a']
+                real_b = row['turno_b']
+                
+                # Obtener datos del archivo
+                archivo_a = obtener_metros_archivo(equipo, fecha_sel, 'A')
+                archivo_b = obtener_metros_archivo(equipo, fecha_sel, 'B')
+                
+                brecha_a = real_a - archivo_a
+                brecha_b = real_b - archivo_b
+                
+                if real_a > 0 or real_b > 0 or archivo_a > 0 or archivo_b > 0:
+                    comparacion_data.append({
+                        'Fase': fase,
+                        'Equipo': equipo,
+                        'Real_TA': real_a,
+                        'Archivo_TA': archivo_a,
+                        'Brecha_TA': brecha_a,
+                        'Real_TB': real_b,
+                        'Archivo_TB': archivo_b,
+                        'Brecha_TB': brecha_b,
+                        'Fuente': 'Disponibilidad' if equipo == 'PF03' else 'QAQC'
+                    })
+    
+    if comparacion_data:
+        df_comp = pd.DataFrame(comparacion_data)
+        
+        # Mostrar por fase
+        for fase in ['F09', 'F11', 'F10', 'F12']:
+            df_fase = df_comp[df_comp['Fase'] == fase]
+            if len(df_fase) > 0:
+                st.markdown(f'<div class="fase-header">📍 {fase}</div>', unsafe_allow_html=True)
+                
+                # Headers
+                cols_h = st.columns([1.2, 1, 1, 1, 1, 1, 1, 1])
+                headers = ["Equipo", "Real TA", "Archivo TA", "Brecha TA", "Real TB", "Archivo TB", "Brecha TB", "Fuente"]
+                for j, h in enumerate(headers):
+                    cols_h[j].markdown(f"**{h}**")
+                
+                for _, r in df_fase.iterrows():
+                    cols = st.columns([1.2, 1, 1, 1, 1, 1, 1, 1])
+                    cols[0].write(r['Equipo'])
+                    cols[1].write(f"{r['Real_TA']:,.0f}")
+                    cols[2].write(f"{r['Archivo_TA']:,.0f}")
+                    
+                    # Brecha TA con color
+                    brecha_a = r['Brecha_TA']
+                    color_a = "brecha-positiva" if brecha_a >= 0 else "brecha-negativa"
+                    cols[3].markdown(f"<span class='{color_a}'>{brecha_a:+,.0f}</span>", unsafe_allow_html=True)
+                    
+                    cols[4].write(f"{r['Real_TB']:,.0f}")
+                    cols[5].write(f"{r['Archivo_TB']:,.0f}")
+                    
+                    # Brecha TB con color
+                    brecha_b = r['Brecha_TB']
+                    color_b = "brecha-positiva" if brecha_b >= 0 else "brecha-negativa"
+                    cols[6].markdown(f"<span class='{color_b}'>{brecha_b:+,.0f}</span>", unsafe_allow_html=True)
+                    
+                    cols[7].write(r['Fuente'])
+        
+        # Gráfico de comparación
+        st.markdown("### 📈 Gráfico Comparativo")
+        
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            # Gráfico Turno A
+            fig_a = go.Figure()
+            fig_a.add_trace(go.Bar(
+                name='Real TA', 
+                x=df_comp['Equipo'], 
+                y=df_comp['Real_TA'],
+                marker_color='#00B5B8'
+            ))
+            fig_a.add_trace(go.Bar(
+                name='Archivo TA', 
+                x=df_comp['Equipo'], 
+                y=df_comp['Archivo_TA'],
+                marker_color='#94A3B8'
+            ))
+            fig_a.update_layout(
+                title='Turno A: Real vs Archivo',
+                barmode='group',
+                height=350
+            )
+            st.plotly_chart(fig_a, use_container_width=True)
+        
+        with col2:
+            # Gráfico Turno B
+            fig_b = go.Figure()
+            fig_b.add_trace(go.Bar(
+                name='Real TB', 
+                x=df_comp['Equipo'], 
+                y=df_comp['Real_TB'],
+                marker_color='#EA6B2B'
+            ))
+            fig_b.add_trace(go.Bar(
+                name='Archivo TB', 
+                x=df_comp['Equipo'], 
+                y=df_comp['Archivo_TB'],
+                marker_color='#94A3B8'
+            ))
+            fig_b.update_layout(
+                title='Turno B: Real vs Archivo',
+                barmode='group',
+                height=350
+            )
+            st.plotly_chart(fig_b, use_container_width=True)
+        
+        # Totales
+        total_real = df_comp['Real_TA'].sum() + df_comp['Real_TB'].sum()
+        total_archivo = df_comp['Archivo_TA'].sum() + df_comp['Archivo_TB'].sum()
+        brecha_total = total_real - total_archivo
+        
+        st.markdown(f"""
+        <div class="comparacion-box">
+            <h4>📊 Resumen de Comparación</h4>
+            <div style="display:flex; justify-content:space-around; flex-wrap:wrap; gap:20px;">
+                <div style="text-align:center;"><div style="opacity:0.7;">Total Real</div><div style="font-size:1.5rem;font-weight:bold;">{total_real:,.0f} m</div></div>
+                <div style="text-align:center;"><div style="opacity:0.7;">Total Archivo</div><div style="font-size:1.5rem;font-weight:bold;">{total_archivo:,.0f} m</div></div>
+                <div style="text-align:center;"><div style="opacity:0.7;">Brecha Total</div><div style="font-size:1.5rem;font-weight:bold;color:{'#16A34A' if brecha_total >= 0 else '#DC2626'};">{brecha_total:+,.0f} m</div></div>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+    else:
+        st.info("No hay datos para comparar. Ingresa metros y/o carga archivos QAQC/Disponibilidad.")
+
+# TAB TIEMPOS ASARCO - Por Fase y Equipo con Gráficos
+with tab_tiempos:
+    st.subheader("⏱️ Tiempos ASARCO por Fase, Equipo y Turno")
+    st.info("📌 Datos UEBD para equipos PF07, PF21-26. PF03 usa datos de Disponibilidad en su pestaña.")
+    
+    if (st.session_state.tiempos_uebd or st.session_state.datos_disponibilidad_pf03) and st.session_state.datos_calculados:
+        fecha_str = str(fecha_sel)
+        
+        # Preparar datos para todas las fases
+        datos_por_fase = {'F09': [], 'F11': [], 'F10': [], 'F12': []}
+        
+        # Datos de UEBD (sin PF03)
+        for key, t in st.session_state.tiempos_uebd.items():
+            if fecha_str in key:
+                partes = key.split('_')
+                equipo = partes[0]
+                turno = partes[2]
+                fase = EQUIPO_FASE.get(equipo, 'F09')
+                
+                metros = st.session_state.datos_qaqc.get(key, {}).get('metros', 0)
+                pozos = st.session_state.datos_qaqc.get(key, {}).get('pozos', 0)
+                ind = calcular_indicadores_asarco(t, metros)
+                
+                datos_por_fase[fase].append({
+                    'Equipo': equipo,
+                    'Turno': turno,
+                    'Efectivo_h': round(t['efectivo'], 2),
+                    'Perforando_h': round(t.get('perforando', 0), 2),
+                    'Dem_Prog_h': round(t['demora_prog'], 2),
+                    'Dem_NoProg_h': round(t['demora_no_prog'], 2),
+                    'Mant_Prog_h': round(t['mant_prog'], 2),
+                    'Mant_NoProg_h': round(t['mant_no_prog'], 2),
+                    'Reserva_h': round(t['reserva'], 2),
+                    'Disp_%': round(ind['disponibilidad'], 1),
+                    'UEBD_%': round(ind['uebd'], 1),
+                    'Metros': round(metros, 0),
+                    'Pozos': pozos,
+                    'Rend_m/h': round(ind['rend_asarco'], 1)
+                })
+        
+        # Datos de PF03 desde Disponibilidad
+        for key, d in st.session_state.datos_disponibilidad_pf03.items():
+            if fecha_str in key:
+                partes = key.split('_')
+                turno = partes[2]
+                rend = (d['metros'] / d['efectivo']) if d['efectivo'] > 0 else 0
+                
+                datos_por_fase['F09'].append({
+                    'Equipo': 'PF03',
+                    'Turno': turno,
+                    'Efectivo_h': round(d['efectivo'], 2),
+                    'Perforando_h': 0,
+                    'Dem_Prog_h': round(d['demora_prog'], 2),
+                    'Dem_NoProg_h': round(d['demora_nprog'], 2),
+                    'Mant_Prog_h': round(d['mant_prog'], 2),
+                    'Mant_NoProg_h': round(d['mant_nprog'], 2),
+                    'Reserva_h': round(d['reserva'], 2),
+                    'Disp_%': round(d['id_disp_fisica'], 1),
+                    'UEBD_%': round(d['id_uebd'], 1),
+                    'Metros': round(d['metros'], 0),
+                    'Pozos': 0,
+                    'Rend_m/h': round(rend, 1)
+                })
+        
+        # Mostrar por fase
+        for fase in ['F09', 'F11', 'F10', 'F12']:
+            if datos_por_fase[fase]:
+                st.markdown(f'<div class="fase-header">📍 {fase}</div>', unsafe_allow_html=True)
+                
+                df_fase = pd.DataFrame(datos_por_fase[fase])
+                df_fase = df_fase.sort_values(['Equipo', 'Turno'])
+                
+                # Tabla de datos
+                st.dataframe(df_fase, use_container_width=True, hide_index=True)
+                
+                # Gráficos para esta fase
+                col1, col2 = st.columns(2)
+                
+                with col1:
+                    # Gráfico de Efectivo por Turno
+                    fig_ef = go.Figure()
+                    df_pivot = df_fase.pivot_table(index='Equipo', columns='Turno', values='Efectivo_h', aggfunc='sum').fillna(0)
+                    if 'A' in df_pivot.columns:
+                        fig_ef.add_trace(go.Bar(name='Turno A', x=df_pivot.index, y=df_pivot['A'], marker_color='#00B5B8'))
+                    if 'B' in df_pivot.columns:
+                        fig_ef.add_trace(go.Bar(name='Turno B', x=df_pivot.index, y=df_pivot['B'], marker_color='#EA6B2B'))
+                    fig_ef.update_layout(title=f'{fase}: Horas Efectivas por Turno', barmode='group', height=300)
+                    st.plotly_chart(fig_ef, use_container_width=True)
+                
+                with col2:
+                    # Gráfico de UEBD% por Turno
+                    fig_uebd = go.Figure()
+                    df_pivot_u = df_fase.pivot_table(index='Equipo', columns='Turno', values='UEBD_%', aggfunc='mean').fillna(0)
+                    if 'A' in df_pivot_u.columns:
+                        fig_uebd.add_trace(go.Bar(name='Turno A', x=df_pivot_u.index, y=df_pivot_u['A'], marker_color='#00B5B8'))
+                    if 'B' in df_pivot_u.columns:
+                        fig_uebd.add_trace(go.Bar(name='Turno B', x=df_pivot_u.index, y=df_pivot_u['B'], marker_color='#EA6B2B'))
+                    fig_uebd.update_layout(title=f'{fase}: UEBD% por Turno', barmode='group', height=300)
+                    st.plotly_chart(fig_uebd, use_container_width=True)
+                
+                st.markdown("---")
+        
+        # Resumen general con gráficos
+        st.markdown("### 📊 Resumen General - Todos los Equipos")
+        
+        # Combinar todos los datos
+        todos_datos = []
+        for fase, datos in datos_por_fase.items():
+            for d in datos:
+                d['Fase'] = fase
+                todos_datos.append(d)
+        
+        if todos_datos:
+            df_todos = pd.DataFrame(todos_datos)
+            
+            col1, col2 = st.columns(2)
+            
+            with col1:
+                # Gráfico de metros por equipo
+                fig_m = go.Figure()
+                df_pivot_m = df_todos.pivot_table(index='Equipo', columns='Turno', values='Metros', aggfunc='sum').fillna(0)
+                if 'A' in df_pivot_m.columns:
+                    fig_m.add_trace(go.Bar(name='Turno A', x=df_pivot_m.index, y=df_pivot_m['A'], marker_color='#00B5B8'))
+                if 'B' in df_pivot_m.columns:
+                    fig_m.add_trace(go.Bar(name='Turno B', x=df_pivot_m.index, y=df_pivot_m['B'], marker_color='#EA6B2B'))
+                fig_m.update_layout(title='Metros por Equipo y Turno', barmode='group', height=400)
+                st.plotly_chart(fig_m, use_container_width=True)
+            
+            with col2:
+                # Gráfico de rendimiento
+                fig_r = go.Figure()
+                df_pivot_r = df_todos.pivot_table(index='Equipo', columns='Turno', values='Rend_m/h', aggfunc='mean').fillna(0)
+                if 'A' in df_pivot_r.columns:
+                    fig_r.add_trace(go.Bar(name='Turno A', x=df_pivot_r.index, y=df_pivot_r['A'], marker_color='#00B5B8'))
+                if 'B' in df_pivot_r.columns:
+                    fig_r.add_trace(go.Bar(name='Turno B', x=df_pivot_r.index, y=df_pivot_r['B'], marker_color='#EA6B2B'))
+                fig_r.update_layout(title='Rendimiento (m/h) por Equipo y Turno', barmode='group', height=400)
+                st.plotly_chart(fig_r, use_container_width=True)
+            
+            # Totales
+            total_metros = df_todos['Metros'].sum()
+            total_efectivo = df_todos['Efectivo_h'].sum()
+            prom_disp = df_todos['Disp_%'].mean()
+            prom_uebd = df_todos['UEBD_%'].mean()
+            rend_global = (total_metros / total_efectivo) if total_efectivo > 0 else 0
+            
+            st.markdown(f"""
+            <div style="background: #1E293B; color:white; padding:20px; border-radius:12px; margin-top:20px;">
+                <h4 style="margin:0 0 15px 0;">🎯 TOTALES DEL DÍA</h4>
+                <div style="display:flex; justify-content:space-around; flex-wrap:wrap; gap:15px;">
+                    <div style="text-align:center;"><div style="opacity:0.8;">Total Metros</div><div style="font-size:1.5rem;font-weight:bold;">{total_metros:,.0f}</div></div>
+                    <div style="text-align:center;"><div style="opacity:0.8;">Total Efectivo</div><div style="font-size:1.5rem;font-weight:bold;">{total_efectivo:.1f} h</div></div>
+                    <div style="text-align:center;"><div style="opacity:0.8;">Disp. Prom.</div><div style="font-size:1.5rem;font-weight:bold;">{prom_disp:.1f}%</div></div>
+                    <div style="text-align:center;"><div style="opacity:0.8;">UEBD Prom.</div><div style="font-size:1.5rem;font-weight:bold;">{prom_uebd:.1f}%</div></div>
+                    <div style="text-align:center;"><div style="opacity:0.8;">Rend. Global</div><div style="font-size:1.5rem;font-weight:bold;">{rend_global:.1f} m/h</div></div>
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+    
+    elif st.session_state.tiempos_uebd or st.session_state.datos_disponibilidad_pf03:
+        st.info("ℹ️ Presiona CALCULAR para ver los datos")
+    else:
+        st.info("📁 Carga archivos UEBD y/o Disponibilidad")
+
 # TAB PF03 (DISPONIBILIDAD)
 with tab_pf03:
     st.subheader("📊 PF03 - Datos del Reporte de Disponibilidad")
@@ -893,6 +1219,30 @@ with tab_pf03:
         else:
             st.warning("Sin datos para Turno B")
     
+    # Gráfico comparativo PF03
+    if datos_a or datos_b:
+        st.markdown("### 📈 Comparación Turno A vs B")
+        
+        fig_pf03 = go.Figure()
+        categorias = ['Metros', 'Efectivo (h)', 'UEBD %', 'Disp %']
+        valores_a = [
+            datos_a.get('metros', 0),
+            datos_a.get('efectivo', 0) * 10,  # Escalar para visualización
+            datos_a.get('id_uebd', 0),
+            datos_a.get('id_disp_fisica', 0)
+        ]
+        valores_b = [
+            datos_b.get('metros', 0),
+            datos_b.get('efectivo', 0) * 10,
+            datos_b.get('id_uebd', 0),
+            datos_b.get('id_disp_fisica', 0)
+        ]
+        
+        fig_pf03.add_trace(go.Bar(name='Turno A', x=categorias, y=valores_a, marker_color='#00B5B8'))
+        fig_pf03.add_trace(go.Bar(name='Turno B', x=categorias, y=valores_b, marker_color='#EA6B2B'))
+        fig_pf03.update_layout(title='PF03: Comparación por Turno', barmode='group', height=350)
+        st.plotly_chart(fig_pf03, use_container_width=True)
+    
     # Tabla detallada de PF03
     if st.session_state.datos_disponibilidad_pf03:
         st.markdown("### Historial PF03")
@@ -916,135 +1266,38 @@ with tab_pf03:
             df_pf03 = pd.DataFrame(filas_pf03).sort_values(['Fecha', 'Turno'], ascending=[False, True])
             st.dataframe(df_pf03, use_container_width=True, hide_index=True)
 
-# TAB TIEMPOS
-with tab_tiempos:
-    st.info("📌 Datos UEBD y QAQC para equipos PF07, PF21-26 (sin PF03)")
-    
-    if st.session_state.tiempos_uebd and st.session_state.datos_calculados:
-        fecha_str = str(fecha_sel)
-        datos = {k: v for k, v in st.session_state.tiempos_uebd.items() if fecha_str in k}
-        
-        if datos:
-            filas = []
-            for key, t in datos.items():
-                partes = key.split('_')
-                metros = st.session_state.datos_qaqc.get(key, {}).get('metros', 0)
-                pozos = st.session_state.datos_qaqc.get(key, {}).get('pozos', 0)
-                ind = calcular_indicadores_asarco(t, metros)
-                filas.append({
-                    'Equipo': partes[0], 'Turno': partes[2],
-                    'Efectivo': round(t['efectivo'], 2), 'Dem.NoProg': round(t['demora_no_prog'], 2),
-                    'Mant.NoProg': round(t['mant_no_prog'], 2), 'Disp%': round(ind['disponibilidad'], 1),
-                    'UEBD%': round(ind['uebd'], 1), 'Metros': round(metros, 0), 'Pozos': pozos,
-                    'R.ASARCO': round(ind['rend_asarco'], 1)
-                })
-            st.dataframe(pd.DataFrame(filas).sort_values(['Equipo', 'Turno']), use_container_width=True, hide_index=True)
-    elif st.session_state.tiempos_uebd:
-        st.info("ℹ️ Presiona CALCULAR")
-    else:
-        st.info("📁 Carga UEBD")
-
-# TAB RESUMEN TURNO
-with tab_resumen:
-    st.subheader("📈 Resumen Consolidado del Turno")
-    
-    if st.session_state.datos_calculados:
-        fecha_str = str(fecha_sel)
-        
-        # Crear resumen por equipo
-        resumen_equipos = []
-        todos_equipos = ['PF03', 'PF07', 'PF21', 'PF22', 'PF23', 'PF24', 'PF25', 'PF26']
-        
-        for eq in todos_equipos:
-            for t in ['A', 'B']:
-                key = f"{eq}_{fecha_sel}_{t}"
-                metros = 0
-                pozos = 0
-                efectivo = 0
-                disp = 0
-                uebd = 0
-                fuente = ''
-                
-                if eq == 'PF03':
-                    if key in st.session_state.datos_disponibilidad_pf03:
-                        d = st.session_state.datos_disponibilidad_pf03[key]
-                        metros = d['metros']
-                        efectivo = d['efectivo']
-                        uebd = d['id_uebd']
-                        disp = d['id_disp_fisica']
-                        fuente = 'Disponibilidad'
-                else:
-                    if key in st.session_state.datos_qaqc:
-                        metros = st.session_state.datos_qaqc[key]['metros']
-                        pozos = st.session_state.datos_qaqc[key]['pozos']
-                        fuente = 'QAQC'
-                    if key in st.session_state.tiempos_uebd:
-                        t_data = st.session_state.tiempos_uebd[key]
-                        efectivo = t_data['efectivo']
-                        ind = calcular_indicadores_asarco(t_data, metros)
-                        disp = ind['disponibilidad']
-                        uebd = ind['uebd']
-                        fuente = 'UEBD+QAQC'
-                
-                if metros > 0 or efectivo > 0:
-                    rend = (metros / efectivo) if efectivo > 0 else 0
-                    resumen_equipos.append({
-                        'Equipo': eq, 'Turno': t, 'Fuente': fuente,
-                        'Metros': round(metros, 1), 'Pozos': pozos,
-                        'Efectivo_h': round(efectivo, 2),
-                        'Disp_%': round(disp, 1), 'UEBD_%': round(uebd, 1),
-                        'Rend_m/h': round(rend, 1)
-                    })
-        
-        if resumen_equipos:
-            df_resumen = pd.DataFrame(resumen_equipos)
-            st.dataframe(df_resumen, use_container_width=True, hide_index=True)
-            
-            # Totales
-            total_metros = df_resumen['Metros'].sum()
-            total_pozos = df_resumen['Pozos'].sum()
-            total_efectivo = df_resumen['Efectivo_h'].sum()
-            rend_global = (total_metros / total_efectivo) if total_efectivo > 0 else 0
-            
-            st.markdown(f"""
-            <div style="background: #1E293B; color:white; padding:20px; border-radius:12px; margin-top:20px;">
-                <h4 style="margin:0 0 15px 0;">🎯 TOTALES DEL DÍA</h4>
-                <div style="display:flex; justify-content:space-around; flex-wrap:wrap; gap:15px;">
-                    <div style="text-align:center;"><div style="opacity:0.8;">Total Metros</div><div style="font-size:1.5rem;font-weight:bold;">{total_metros:,.0f}</div></div>
-                    <div style="text-align:center;"><div style="opacity:0.8;">Total Pozos</div><div style="font-size:1.5rem;font-weight:bold;">{total_pozos:,.0f}</div></div>
-                    <div style="text-align:center;"><div style="opacity:0.8;">Total Efectivo (h)</div><div style="font-size:1.5rem;font-weight:bold;">{total_efectivo:.1f}</div></div>
-                    <div style="text-align:center;"><div style="opacity:0.8;">Rend. Global (m/h)</div><div style="font-size:1.5rem;font-weight:bold;">{rend_global:.1f}</div></div>
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-            
-            # Gráfico de barras por equipo
-            if len(df_resumen) > 0:
-                fig = go.Figure()
-                df_pivot = df_resumen.pivot_table(index='Equipo', columns='Turno', values='Metros', aggfunc='sum').fillna(0)
-                
-                if 'A' in df_pivot.columns:
-                    fig.add_trace(go.Bar(name='Turno A', x=df_pivot.index, y=df_pivot['A'], marker_color='#00B5B8'))
-                if 'B' in df_pivot.columns:
-                    fig.add_trace(go.Bar(name='Turno B', x=df_pivot.index, y=df_pivot['B'], marker_color='#EA6B2B'))
-                
-                fig.update_layout(barmode='group', title='Metros por Equipo y Turno', height=400)
-                st.plotly_chart(fig, use_container_width=True)
-        else:
-            st.info("No hay datos para mostrar. Carga los archivos y presiona CALCULAR.")
-    else:
-        st.info("ℹ️ Presiona CALCULAR para ver el resumen")
-
 # TAB CÓDIGOS
 with tab_codigos:
     if st.session_state.detalle_codigos and st.session_state.datos_calculados:
+        st.subheader("🔍 Detalle de Códigos ASARCO")
+        
         df_det = pd.DataFrame(st.session_state.detalle_codigos)
         df_fecha = df_det[df_det['Fecha'] == str(fecha_sel)]
+        
         if len(df_fecha) > 0:
+            # Selector de turno
+            turno_cod = st.radio("Filtrar por turno:", ["Todos", "A", "B"], horizontal=True, key="turno_codigos")
+            
+            if turno_cod != "Todos":
+                df_fecha = df_fecha[df_fecha['Turno'] == turno_cod]
+            
+            # Resumen por categoría
             resumen = df_fecha.groupby(['Categoria', 'Codigo']).agg({'Horas': 'sum'}).reset_index()
             resumen = resumen.sort_values('Horas', ascending=False)
             resumen['Horas'] = resumen['Horas'].round(2)
+            
             st.dataframe(resumen, use_container_width=True, hide_index=True)
+            
+            # Gráfico de distribución
+            fig_cod = px.pie(
+                resumen.head(10), 
+                values='Horas', 
+                names='Categoria',
+                title='Distribución de Horas por Categoría'
+            )
+            st.plotly_chart(fig_cod, use_container_width=True)
+        else:
+            st.info("No hay datos de códigos para la fecha seleccionada")
     elif st.session_state.detalle_codigos:
         st.info("ℹ️ Presiona CALCULAR")
     else:
@@ -1083,5 +1336,5 @@ with col2:
 st.markdown("---")
 st.markdown("""<div style="text-align:center; color:#64748B; padding:15px;">
 <b style="color:#00B5B8;">HECHO POR MARIA IGNACIA FERNANDEZ - PILI 💙</b><br>
-Dashboard PyT ASARCO v6.0 - Los Pelambres<br>
+Dashboard PyT ASARCO v6.1 - Los Pelambres<br>
 <small>Archivo de Turno Completo para cambio de turno</small></div>""", unsafe_allow_html=True)
